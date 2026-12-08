@@ -38,17 +38,13 @@ int main(int argc, char* argv[])
 
         Arena arena(config.rows, config.cols);
 
-        arena.place_obstacles( config.flamethrowers, config.pits, config.mounds);
+        arena.place_obstacles(config.flamethrowers, config.pits, config.mounds);
 
         arena.load_robots();
 
         arena.place_robots();
 
-        arena.print_board();
-
-        arena.test_radar();
-
-        arena.print_board();
+        arena.run_game(config.max_rounds, config.sleep_interval, config.game_state_live);
     }
     catch (const std::exception& error)
     {

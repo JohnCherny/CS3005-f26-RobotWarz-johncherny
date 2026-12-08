@@ -1,0 +1,7 @@
+Arena_Size:8 10
+Max_Rounds:100
+Sleep_interval:0
+Game_State_Live:false
+Flamethrowers:0
+Pits:0
+Mounds:0
