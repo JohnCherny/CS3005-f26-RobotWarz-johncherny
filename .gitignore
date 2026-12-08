@@ -1,2 +1,20 @@
-*.so
+# Compiled object files and shared libraries
 *.o
+*.so
+
+# Compiled executables
+/RobotWarz
+/test_robot
+
+# Generated game logs
+*.log
+
+# Temporary testing configurations
+/config-quiet.txt
+/config-sleep.txt
+/config-test.txt
+/config_obstacles.txt
+
+# Temporary testing robots
+/robots/Robot_TestGrenade.cpp
+/robots/Robot_TestHammer.cpp

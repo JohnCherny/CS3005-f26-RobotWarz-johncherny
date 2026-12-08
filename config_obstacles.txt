@@ -1,7 +1,0 @@
-Arena_Size:10 10
-Max_Rounds:100
-Sleep_interval:0
-Game_State_Live:false
-Flamethrowers:5
-Pits:5
-Mounds:5
