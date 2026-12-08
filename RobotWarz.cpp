@@ -1,13 +1,50 @@
 #include "Arena.h"
+#include "GameConfig.h"
 #include <iostream>
+#include <exception>
 
-int main()
+int main(int argc, char* argv[])
 {
-    std::cout << "Welcome to RobotWarz!\n\n";
+    // Check for the correct number of command-line arguments
+    if (argc != 2)
+    {
+        std::cerr << "Usage: ./RobotWarz config.txt\n";
+        return 1;
+    }
 
-    Arena arena(20, 20);
+    // Load the game configuration from the specified file
+    try
+    {
+        GameConfig config = load_config(argv[1]);
 
-    arena.print_board();
+        std::cout << "Welcome to RobotWarz!\n\n";
+
+        std::cout << "Game Configuration:\n";
+
+        std::cout << "Arena Size: " << config.rows << " x "<< config.cols << "\n";
+
+        std::cout << "Max Rounds: " << config.max_rounds << "\n";
+
+        std::cout << "Sleep Interval: " << config.sleep_interval << "\n";
+
+        std::cout << "Live Mode: " << std::boolalpha << config.game_state_live << "\n";
+
+        std::cout << "Flamethrowers: " << config.flamethrowers << "\n";
+
+        std::cout << "Pits: " << config.pits << "\n";
+
+        std::cout << "Mounds: " << config.mounds << "\n\n";
+
+        Arena arena(config.rows, config.cols);
+
+        arena.print_board();
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << "Error: " << error.what() << "\n";
+
+        return 1;
+    }
 
     return 0;
 }
