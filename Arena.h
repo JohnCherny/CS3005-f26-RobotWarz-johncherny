@@ -15,6 +15,8 @@ public:
     Arena(int height, int width); // Constructor to initialize the arena with given dimensions
 
     void print_board() const; // Function to print the current state of the arena. Does not modify Arena.
+
+    void place_obstacles(int flamethrowers, int pits, int mounds); // Function to place obstacles in the arena
 };
 
 #endif

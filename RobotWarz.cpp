@@ -37,6 +37,8 @@ int main(int argc, char* argv[])
 
         Arena arena(config.rows, config.cols);
 
+        arena.place_obstacles( config.flamethrowers, config.pits, config.mounds);
+
         arena.print_board();
     }
     catch (const std::exception& error)
