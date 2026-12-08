@@ -10,6 +10,9 @@
 #include <cstdlib>
 #include <string>
 
+// Declaration of the weapon output operator defined in RobotBase.cpp
+std::ostream& operator<<(std::ostream& os, const WeaponType& weapon);
+
 // This ensures filenames containing spaces or shell-special characters are passed correctly to the terminal compilation command.
 static std::string shell_quote(const std::string& value)
 {
@@ -332,4 +335,331 @@ Arena::~Arena()
 
         dlclose(loaded.handle);
     }
+}
+
+// Function to check whether coordinates are within the arena boundaries.
+bool Arena::in_bounds(int row, int col) const
+{
+    return row >= 0 && row < rows && col >= 0 && col < cols;
+}
+
+// Function to return the contents of a specified cell in the arena.
+char Arena::cell_at(int row, int col) const
+{
+    if (!in_bounds(row, col))
+    {
+        return '.';
+    }
+
+    const LoadedRobot* loaded = robot_at(row, col);
+
+    if (loaded != nullptr)
+    {
+        if (loaded->robot->get_health() > 0)
+        {
+            return 'R';
+        }
+
+        return 'X';
+    }
+
+    return board[row][col];
+}
+
+// Function to scan the arena in the direction requested by a robot.
+std::vector<RadarObj> Arena::scan_radar(RobotBase* robot, int direction) const
+{
+    std::vector<RadarObj> results;
+
+    int current_row;
+    int current_col;
+
+    robot->get_current_location(current_row, current_col);
+
+    // Reject invalid radar directions
+    if (direction < 0 || direction > 8)
+    {
+        return results;
+    }
+
+    // Check a cell and add its contents to the radar results if occupied
+    auto scan_cell = [&](int row, int col)
+    {
+        if (!in_bounds(row, col))
+        {
+            return;
+        }
+
+        if (row == current_row && col == current_col)
+        {
+            return;
+        }
+
+        char object = cell_at(row, col);
+
+        if (object != '.')
+        {
+            results.emplace_back(object, row, col);
+        }
+    };
+
+    // Direction 0 scans the eight surrounding cells
+    if (direction == 0)
+    {
+        for (int row = -1; row <= 1; row++)
+        {
+            for (int col = -1; col <= 1; col++)
+            {
+                scan_cell(current_row + row, current_col + col);
+            }
+        }
+
+        return results;
+    }
+
+    // Get directional increments from RobotBase
+    int delta_row = directions[direction].first;
+    int delta_col = directions[direction].second;
+
+    // Maximum possible scanning distance
+    int max_distance = std::max(rows, cols);
+
+    // Scan toward the edge of the arena
+    for (int distance = 1; distance <= max_distance; distance++)
+    {
+        int scan_row = current_row + delta_row * distance;
+        int scan_col = current_col + delta_col * distance;
+
+        // Scan the center of the radar path
+        scan_cell(scan_row, scan_col);
+
+        // Horizontal radar scan
+        if (delta_row == 0)
+        {
+            scan_cell(scan_row - 1, scan_col);
+            scan_cell(scan_row + 1, scan_col);
+        }
+
+        // Vertical radar scan
+        else if (delta_col == 0)
+        {
+            scan_cell(scan_row, scan_col - 1);
+            scan_cell(scan_row, scan_col + 1);
+        }
+
+        // Diagonal radar scan
+        else
+        {
+            scan_cell(scan_row - delta_row, scan_col);
+            scan_cell(scan_row, scan_col - delta_col);
+        }
+    }
+
+    return results;
+}
+
+// Function to temporarily test radar communication and robot movement.
+void Arena::test_radar()
+{
+    std::cout << "\nTesting Radar and Movement...\n\n";
+
+    for (const auto& loaded : robots)
+    {
+        // Skip dead robots
+        if (loaded.robot->get_health() <= 0)
+        {
+            continue;
+        }
+
+        int radar_direction = 0;
+
+        // Ask the robot which direction it wants to scan
+        loaded.robot->get_radar_direction(radar_direction);
+
+        std::cout << loaded.name << " (" << loaded.symbol << ") requests radar direction: " << radar_direction << "\n";
+
+        // Perform the radar scan
+        std::vector<RadarObj> results = scan_radar(loaded.robot, radar_direction);
+
+        if (results.empty())
+        {
+            std::cout << "Radar found nothing.\n";
+        }
+        else
+        {
+            for (const auto& object : results)
+            {
+                std::cout << "Radar found '" << cell_at(object.m_row, object.m_col) << "' at (" << object.m_row << "," << object.m_col << ")\n";
+            }
+        }
+
+        // Send radar results back to the robot
+        loaded.robot->process_radar_results(results);
+
+        // Ask the robot if it wants to shoot
+        int shot_row = 0;
+        int shot_col = 0;
+
+        if (loaded.robot->get_shot_location(shot_row, shot_col))
+        {
+            std::cout << loaded.name << " wants to shoot at (" << shot_row << "," << shot_col << ").\n";
+
+            std::cout << "Shooting has not been implemented yet.\n";
+        }
+        else
+        {
+            // Ask the robot where it wants to move
+            int move_direction = 0;
+            int move_distance = 0;
+
+            loaded.robot->get_move_direction(move_direction, move_distance);
+
+            std::cout << "Requested movement direction: " << move_direction << "\n";
+
+            std::cout << "Requested movement distance: " << move_distance << "\n";
+
+            // Handle the requested movement
+            handle_movement(loaded, move_direction, move_distance);
+        }
+
+        std::cout << "\n";
+    }
+}
+
+// Function to calculate random damage, account for armor, and apply damage to a robot.
+int Arena::apply_damage(RobotBase* robot, int min_damage, int max_damage)
+{
+    // Do not damage robots that are already dead
+    if (robot->get_health() <= 0)
+    {
+        return 0;
+    }
+
+    // Generate random damage within the specified range
+    static std::mt19937 generator(std::random_device{}());
+
+    std::uniform_int_distribution<int> distribution(min_damage, max_damage);
+
+    int raw_damage = distribution(generator);
+
+    // Get the robot's current armor
+    int armor = robot->get_armor();
+
+    // Each armor point reduces incoming damage by 10 percent
+    int damage = raw_damage * (100 - armor * 10) / 100;
+
+    // Apply damage and reduce armor by one
+    robot->take_damage(damage);
+
+    robot->reduce_armor(1);
+
+    return damage;
+}
+
+// Function to handle robot movement, arena boundaries, obstacles, and collisions.
+void Arena::handle_movement(const LoadedRobot& loaded, int direction, int distance)
+{
+    RobotBase* robot = loaded.robot;
+
+    // Dead robots cannot move
+    if (robot->get_health() <= 0)
+    {
+        return;
+    }
+
+    // Check if the robot is trapped in a pit
+    if (robot->get_move_speed() == 0)
+    {
+        std::cout << loaded.name << " cannot move because it is trapped in a pit.\n";
+        return;
+    }
+
+    // Validate the requested direction and distance
+    if (direction < 1 || direction > 8 || distance <= 0)
+    {
+        std::cout << loaded.name << " chooses not to move.\n";
+        return;
+    }
+
+    // Prevent the robot from exceeding its maximum movement speed
+    distance = std::min(distance, robot->get_move_speed());
+
+    // Get the robot's current location
+    int row;
+    int col;
+
+    robot->get_current_location(row, col);
+
+    // Get the directional increments from RobotBase
+    int delta_row = directions[direction].first;
+    int delta_col = directions[direction].second;
+
+    std::cout << loaded.name << " attempts to move " << distance << " cells in direction " << direction << ".\n";
+
+    // Move one cell at a time
+    for (int step = 0; step < distance; step++)
+    {
+        int next_row = row + delta_row;
+        int next_col = col + delta_col;
+
+        // Check if the robot is attempting to leave the arena
+        if (!in_bounds(next_row, next_col))
+        {
+            std::cout << loaded.name << " reached the arena boundary.\n";
+            break;
+        }
+
+        // Determine what occupies the next cell
+        char object = cell_at(next_row, next_col);
+
+        // Stop before entering a mound
+        if (object == 'M')
+        {
+            std::cout << loaded.name << " encountered a mound at (" << next_row << "," << next_col << ").\n";
+            break;
+        }
+
+        // Stop before entering a cell occupied by another robot
+        if (object == 'R' || object == 'X')
+        {
+            std::cout << loaded.name << " encountered another robot at (" << next_row << "," << next_col << ").\n";
+            break;
+        }
+
+        // Update the robot's position
+        row = next_row;
+        col = next_col;
+
+        robot->move_to(row, col);
+
+        // Check if the robot entered a pit
+        if (object == 'P')
+        {
+            robot->disable_movement();
+
+            std::cout << loaded.name << " fell into a pit at (" << row << "," << col << ") and can no longer move.\n";
+
+            break;
+        }
+
+        // Check if the robot entered a flamethrower
+        if (object == 'F')
+        {
+            int damage = apply_damage(robot, 30, 50);
+
+            std::cout << loaded.name << " encountered a flamethrower and took " << damage << " damage. Health: " << robot->get_health() << "\n";
+
+            // Stop moving if the robot dies
+            if (robot->get_health() <= 0)
+            {
+                board[row][col] = '.';
+
+                std::cout << loaded.name << " was destroyed by a flamethrower.\n";
+
+                break;
+            }
+        }
+    }
+
+    std::cout << loaded.name << " ends movement at (" << row << "," << col << ").\n";
 }

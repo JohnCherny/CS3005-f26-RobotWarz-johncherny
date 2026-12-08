@@ -3,6 +3,7 @@
 #include <iostream>
 #include <exception>
 
+
 int main(int argc, char* argv[])
 {
     // Check for the correct number of command-line arguments
@@ -42,6 +43,10 @@ int main(int argc, char* argv[])
         arena.load_robots();
 
         arena.place_robots();
+
+        arena.print_board();
+
+        arena.test_radar();
 
         arena.print_board();
     }
